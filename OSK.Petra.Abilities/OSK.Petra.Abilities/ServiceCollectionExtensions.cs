@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
+using OSK.Petra.Probabilities;
 using System;
 
 namespace OSK.Petra.Abilities;
