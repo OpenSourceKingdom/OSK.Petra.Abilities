@@ -1,11 +1,9 @@
 ﻿using OSK.Petra.Provisions.Models;
-using System;
 using System.Collections.Generic;
-using System.Text;
 
 namespace OSK.Petra.Abilities.Models;
 
-public interface IAbilityHandler: IDisposable
+public interface IAbilityHandler
 {
     IAbility Ability { get; }
 
@@ -15,5 +13,5 @@ public interface IAbilityHandler: IDisposable
 
     AbilityExecutionResult Execute(IEnumerable<IAbilityTarget> targets);
 
-    void CancelExcecution();
+    void CancelExecution();
 }

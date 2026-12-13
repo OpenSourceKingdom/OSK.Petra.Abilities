@@ -1,7 +1,6 @@
 ﻿using OSK.Petra.Provisions.Models;
 using System;
 using System.Collections.Generic;
-using System.Text;
 
 namespace OSK.Petra.Abilities.Models;
 
@@ -17,5 +16,5 @@ public class AbilityDetails
 
     public IEnumerable<Provision> RequiredProvisions { get; set; } = [];
 
-    public float? Chance { get; }
+    public double? Chance { get; }
 }
