@@ -8,7 +8,7 @@ public class AbilityDetails
 {
     public IAbility Ability { get; init; }
 
-    public AbilityCooldown? Cooldown { get; init; }
+    public AbilityCooldown? Cooldown { get; set; }
 
     public TimeSpan? ExecutionTime { get; set; }
 
@@ -16,5 +16,5 @@ public class AbilityDetails
 
     public IEnumerable<Provision> RequiredProvisions { get; set; } = [];
 
-    public double? Chance { get; }
+    public double? Chance { get; set; }
 }

@@ -5,7 +5,7 @@ namespace OSK.Petra.Abilities.Models;
 
 public interface IAbilityManager: IDisposable
 {
-    event Action<IAbilitySystemEvent>? AbilityEvent;
+    event Action<AbilityUserEvent>? AbilityEvent;
 
     void Refresh();
 }

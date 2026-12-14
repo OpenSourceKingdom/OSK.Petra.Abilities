@@ -1,0 +1,10 @@
+﻿using OSK.Petra.Abilities.Models;
+
+namespace OSK.Petra.Abilities.Events;
+
+public class AbilityEffectStackChangedEvent(IAbilityUser abilityUser, IAbility ability, IEffect effect, IAbilityTarget? target, ulong previousStackCount, ulong newStackCount) : AbilityEffectEvent(abilityUser, ability, effect, target)
+{
+    public ulong PreviousStackCount { get; } = previousStackCount;
+
+    public ulong NewStackCount { get; } = newStackCount;
+}
