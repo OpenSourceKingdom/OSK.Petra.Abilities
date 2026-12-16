@@ -21,7 +21,9 @@ public enum CooldownStartPhase
     /// <remarks>
     /// 💡Notes:
     /// <list type="bullet">
-    /// <item>Effects aren't tracked over time yet, so a cooldown with this phase doesn't start.</item>
+    /// <item>Until then, executing the ability returns <see cref="AbilityExecutionStatusCode.WaitingOnActiveEffects"/>.</item>
+    /// <item>If no effect is still active after the execution, including after a failed chance roll, the cooldown starts when the execution completes.</item>
+    /// <item>An execution that fails to find targets doesn't start the cooldown.</item>
     /// </list>
     /// </remarks>
     OnEffectEnd

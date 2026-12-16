@@ -1,5 +1,6 @@
 using Moq;
 using OSK.Petra.Abilities.Events;
+using OSK.Petra.Abilities.Internal.Models;
 using OSK.Petra.Abilities.Internal.Services;
 using OSK.Petra.Abilities.Models;
 using OSK.Petra.Probabilities.Ports;
@@ -24,6 +25,7 @@ public class AbilityHandlerTests
     private readonly List<IAbilityModifier> _modifiers = [];
     private readonly List<AbilityUserEvent> _events = [];
     private readonly AbilityDetails _details;
+    private readonly AbilitySystem _system;
     private readonly AbilityManager _manager;
     private readonly AbilityHandler _sut;
 
@@ -60,8 +62,8 @@ public class AbilityHandlerTests
         _mockUser.Setup(user => user.TryExpendProvisions(It.IsAny<IAbility>(), It.IsAny<IEnumerable<Provision>>(), It.IsAny<bool>()))
             .Returns(ProvisionExpenditureSummary.Empty);
 
-        var system = new AbilitySystem(_mockProbabilityRoller.Object, _mockServiceProvider.Object);
-        _manager = new AbilityManager(_mockUser.Object, system, _mockProbabilityRoller.Object, _mockServiceProvider.Object);
+        _system = new AbilitySystem(_mockProbabilityRoller.Object, _mockServiceProvider.Object);
+        _manager = new AbilityManager(_mockUser.Object, _system, _mockProbabilityRoller.Object, _mockServiceProvider.Object);
         _manager.AbilityEvent += abilityEvent => _events.Add(abilityEvent);
 
         _sut = new AbilityHandler(_manager, _details, _mockProbabilityRoller.Object, _mockServiceProvider.Object);
@@ -527,7 +529,7 @@ public class AbilityHandlerTests
     }
 
     [Fact]
-    public void Execute_OnEffectEndCooldown_DoesNotStartCooldown()
+    public void Execute_OnEffectEndCooldownWithInstantEffect_StartsCooldownOnCompletion()
     {
         // Arrange
         _details.Cooldown = new AbilityCooldown { Duration = TimeSpan.FromSeconds(5), CooldownStartPhase = CooldownStartPhase.OnEffectEnd };
@@ -537,8 +539,161 @@ public class AbilityHandlerTests
 
         // Assert
         Assert.Equal(AbilityExecutionStatusCode.Applied, result.Status);
+        Assert.Equal(TimeSpan.FromSeconds(5), _sut.RemainingCooldown);
+        Assert.Single(_events.OfType<AbilityCooldownStartedEvent>());
+    }
+
+    [Fact]
+    public void Execute_OnEffectEndCooldownWithLastingEffect_DoesNotStartCooldown()
+    {
+        // Arrange
+        _details.Cooldown = new AbilityCooldown { Duration = TimeSpan.FromSeconds(5), CooldownStartPhase = CooldownStartPhase.OnEffectEnd };
+        _effectDetails.Lifetime = new Mock<IEffectLifetime>().Object;
+
+        // Act
+        _sut.Execute();
+
+        // Assert
         Assert.Equal(TimeSpan.Zero, _sut.RemainingCooldown);
         Assert.Empty(_events.OfType<AbilityCooldownStartedEvent>());
+    }
+
+    [Fact]
+    public void Execute_EffectsFromLastExecutionStillActive_ReturnsWaitingOnActiveEffects()
+    {
+        // Arrange
+        _details.Cooldown = new AbilityCooldown { Duration = TimeSpan.FromSeconds(5), CooldownStartPhase = CooldownStartPhase.OnEffectEnd };
+        _effectDetails.Lifetime = new Mock<IEffectLifetime>().Object;
+        _sut.Execute();
+
+        // Act
+        var result = _sut.Execute();
+
+        // Assert
+        Assert.Equal(AbilityExecutionStatusCode.WaitingOnActiveEffects, result.Status);
+    }
+
+    [Fact]
+    public void Execute_OnEffectEndCooldownChanceRollFails_StartsCooldown()
+    {
+        // Arrange
+        _details.Chance = 0;
+        _details.Cooldown = new AbilityCooldown { Duration = TimeSpan.FromSeconds(5), CooldownStartPhase = CooldownStartPhase.OnEffectEnd };
+        _effectDetails.Lifetime = new Mock<IEffectLifetime>().Object;
+
+        // Act
+        _sut.Execute();
+
+        // Assert
+        Assert.Equal(TimeSpan.FromSeconds(5), _sut.RemainingCooldown);
+    }
+
+    [Fact]
+    public void Execute_InstantEffect_AppliesAndRemovesEffectWithoutTrackingIt()
+    {
+        // Arrange
+
+        // Act
+        _sut.Execute();
+
+        // Assert
+        _mockEffect.Verify(effect => effect.Apply(It.IsAny<IEffectContext>()), Times.Once);
+        _mockEffect.Verify(effect => effect.Remove(It.IsAny<IEffectContext>()), Times.Once);
+        Assert.Empty(_system.AddTarget(_mockUser.Object).Effects);
+    }
+
+    [Fact]
+    public void Execute_LastingTargetedEffect_TracksEffectOnTarget()
+    {
+        // Arrange
+        _mockEffect.Setup(effect => effect.RequiresTarget).Returns(true);
+        _effectDetails.Lifetime = new Mock<IEffectLifetime>().Object;
+        var target = CreateTarget(true).Object;
+        _targets.Add(target);
+
+        // Act
+        _sut.Execute();
+
+        // Assert
+        var effectHandler = Assert.Single(_system.AddTarget(target).Effects);
+        Assert.Same(_mockEffect.Object, effectHandler.Effect);
+        Assert.Same(target, effectHandler.Target);
+        _mockEffect.Verify(effect => effect.Remove(It.IsAny<IEffectContext>()), Times.Never);
+    }
+
+    [Fact]
+    public void Execute_LastingTargetlessEffect_TracksEffectOnUser()
+    {
+        // Arrange
+        _effectDetails.Lifetime = new Mock<IEffectLifetime>().Object;
+
+        // Act
+        _sut.Execute();
+
+        // Assert
+        var effectHandler = Assert.Single(_system.AddTarget(_mockUser.Object).Effects);
+        Assert.Same(_mockUser.Object, effectHandler.Owner);
+        Assert.Null(effectHandler.Target);
+    }
+
+    [Fact]
+    public void Execute_UserEffectModifier_ModifiesEffectDetailsBeforeChanceRoll()
+    {
+        // Arrange
+        _mockUser.Setup(user => user.GetEffectModifiers()).Returns([CreateEffectChanceModifier(0).Object]);
+
+        // Act
+        _sut.Execute();
+
+        // Assert
+        _mockEffect.Verify(effect => effect.Apply(It.IsAny<IEffectContext>()), Times.Never);
+        Assert.Equal(AbilityExecutionStatusCode.ChanceFailed, Assert.IsType<AbilityEffectFailedEvent>(_events.Last()).StatusCode);
+    }
+
+    [Fact]
+    public void Execute_TargetEffectModifier_RunsAfterUserModifier()
+    {
+        // Arrange
+        _mockEffect.Setup(effect => effect.RequiresTarget).Returns(true);
+        _mockUser.Setup(user => user.GetEffectModifiers()).Returns([CreateEffectChanceModifier(0).Object]);
+        var mockTarget = CreateTarget(true);
+        mockTarget.Setup(target => target.GetEffectModifiers()).Returns([CreateEffectChanceModifier(1).Object]);
+        _targets.Add(mockTarget.Object);
+
+        // Act
+        _sut.Execute();
+
+        // Assert
+        _mockEffect.Verify(effect => effect.Apply(It.IsAny<IEffectContext>()), Times.Once);
+    }
+
+    [Fact]
+    public void Execute_EffectModifier_LeavesBaseEffectDetailsUnchanged()
+    {
+        // Arrange
+        _mockUser.Setup(user => user.GetEffectModifiers()).Returns([CreateEffectChanceModifier(0).Object]);
+
+        // Act
+        _sut.Execute();
+
+        // Assert
+        Assert.Null(_effectDetails.Chance);
+    }
+
+    [Fact]
+    public void Execute_BlockedAbility_ReturnsBlockedWithBlockers()
+    {
+        // Arrange
+        var blockingEffect = ApplyBlockingEffect(ability => true);
+        _sut.UpdateBlockers(raiseEvents: false);
+
+        // Act
+        var result = _sut.Execute();
+
+        // Assert
+        Assert.Equal(AbilityExecutionStatusCode.Blocked, result.Status);
+        Assert.Same(blockingEffect, Assert.Single(result.BlockingEffects).Effect);
+        _mockUser.Verify(user => user.TryExpendProvisions(It.IsAny<IAbility>(), It.IsAny<IEnumerable<Provision>>(), It.IsAny<bool>()), Times.Never);
     }
 
     [Fact]
@@ -789,7 +944,137 @@ public class AbilityHandlerTests
 
     #endregion
 
+    #region UpdateBlockers
+
+    [Fact]
+    public void UpdateBlockers_BlockingEffectAdded_RaisesBlockedEvent()
+    {
+        // Arrange
+        var blockingEffect = ApplyBlockingEffect(ability => true);
+
+        // Act
+        _sut.UpdateBlockers(raiseEvents: true);
+
+        // Assert
+        var blockedEvent = Assert.IsType<AbilityBlockedEvent>(_events.Last());
+        Assert.Same(blockingEffect, Assert.Single(blockedEvent.Blockers).Effect);
+        Assert.Same(blockingEffect, Assert.Single(_sut.Blockers).Effect);
+    }
+
+    [Fact]
+    public void UpdateBlockers_BlockDoesNotMatchAbility_LeavesAbilityUnblocked()
+    {
+        // Arrange
+        ApplyBlockingEffect(ability => false);
+
+        // Act
+        _sut.UpdateBlockers(raiseEvents: true);
+
+        // Assert
+        Assert.Empty(_sut.Blockers);
+        Assert.Empty(_events.OfType<AbilityBlockedEvent>());
+    }
+
+    [Fact]
+    public void UpdateBlockers_InterruptibleExecution_CancelsExecution()
+    {
+        // Arrange
+        _details.ExecutionTime = TimeSpan.FromSeconds(2);
+        _sut.Execute();
+        ApplyBlockingEffect(ability => true);
+
+        // Act
+        _sut.UpdateBlockers(raiseEvents: true);
+
+        // Assert
+        Assert.False(_sut.IsExecuting);
+        Assert.IsType<AbilityExecutionCancelledEvent>(_events.Last());
+    }
+
+    [Fact]
+    public void UpdateBlockers_UninterruptibleExecution_KeepsExecuting()
+    {
+        // Arrange
+        _details.ExecutionTime = TimeSpan.FromSeconds(2);
+        _details.IsInterruptible = false;
+        _sut.Execute();
+        ApplyBlockingEffect(ability => true);
+
+        // Act
+        _sut.UpdateBlockers(raiseEvents: true);
+
+        // Assert
+        Assert.True(_sut.IsExecuting);
+        Assert.DoesNotContain(_events, abilityEvent => abilityEvent is AbilityExecutionCancelledEvent);
+    }
+
+    [Fact]
+    public void UpdateBlockers_BlockingEffectEnded_RaisesUnblockedEvent()
+    {
+        // Arrange
+        var blockingEffect = ApplyBlockingEffect(ability => true);
+        _sut.UpdateBlockers(raiseEvents: true);
+        blockingEffect.Terminate();
+
+        // Act
+        _sut.UpdateBlockers(raiseEvents: true);
+
+        // Assert
+        Assert.Empty(_sut.Blockers);
+        Assert.IsType<AbilityUnblockedEvent>(_events.Last());
+    }
+
+    [Fact]
+    public void UpdateBlockers_EventsNotRaised_SetsBlockersWithoutEvents()
+    {
+        // Arrange
+        ApplyBlockingEffect(ability => true);
+
+        // Act
+        _sut.UpdateBlockers(raiseEvents: false);
+
+        // Assert
+        Assert.Single(_sut.Blockers);
+        Assert.Empty(_events);
+    }
+
+    #endregion
+
     #region Update
+
+    [Fact]
+    public void Update_LastingEffectExpires_StartsOnEffectEndCooldown()
+    {
+        // Arrange
+        _details.Cooldown = new AbilityCooldown { Duration = TimeSpan.FromSeconds(5), CooldownStartPhase = CooldownStartPhase.OnEffectEnd };
+        var mockLifetime = new Mock<IEffectLifetime>();
+        mockLifetime.Setup(lifetime => lifetime.IsComplete(It.IsAny<IEffectContext>()))
+            .Returns<IEffectContext>(context => context.Runtime >= TimeSpan.FromSeconds(3));
+        _effectDetails.Lifetime = mockLifetime.Object;
+        _sut.Execute();
+
+        // Act
+        _system.Update(TimeSpan.FromSeconds(3));
+
+        // Assert
+        Assert.Equal(TimeSpan.FromSeconds(5), _sut.RemainingCooldown);
+        Assert.Single(_events.OfType<AbilityCooldownStartedEvent>());
+    }
+
+    [Fact]
+    public void Update_BlockedAutoApplyAbility_DoesNotExecuteAbility()
+    {
+        // Arrange
+        _mockAbility.Setup(ability => ability.AllowAutoApply).Returns(true);
+        ApplyBlockingEffect(ability => true);
+        _sut.UpdateBlockers(raiseEvents: false);
+
+        // Act
+        _sut.Update(TimeSpan.FromSeconds(1));
+
+        // Assert
+        _mockEffect.Verify(effect => effect.Apply(It.IsAny<IEffectContext>()), Times.Never);
+    }
 
     [Fact]
     public void Update_CooldownRemaining_ReducesCooldown()
@@ -1000,6 +1285,28 @@ public class AbilityHandlerTests
 
     private static ProvisionExpenditureSummary CreateInsufficientSummary()
         => new([new ProvisionExpenseDetail(ManaId, 10, 0)]);
+
+    private static Mock<IEffectModifier> CreateEffectChanceModifier(double chance)
+    {
+        var mockModifier = new Mock<IEffectModifier>();
+        mockModifier.Setup(modifier => modifier.Modify(It.IsAny<IEffectExecutionContext>()))
+            .Callback<IEffectExecutionContext>(context => context.EffectDetails.Chance = chance);
+
+        return mockModifier;
+    }
+
+    // Puts a lasting effect on the user that blocks the abilities matching the predicate
+    private IEffectHandler ApplyBlockingEffect(Func<IAbility, bool> predicate)
+    {
+        var mockBlockingEffect = new Mock<IEffect>();
+        mockBlockingEffect.Setup(effect => effect.Id).Returns(Guid.NewGuid());
+        mockBlockingEffect.Setup(effect => effect.Apply(It.IsAny<IEffectContext>()))
+            .Callback<IEffectContext>(context => context.BlockAbilities(predicate));
+        var effectDetails = new EffectDetails { Effect = mockBlockingEffect.Object, Lifetime = new Mock<IEffectLifetime>().Object };
+
+        return _system.ApplyEffect(new EffectExecutionContext(_mockServiceProvider.Object, _mockUser.Object, _mockAbility.Object,
+            _mockUser.Object, null, effectDetails))!;
+    }
 
     #endregion
 }

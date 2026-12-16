@@ -136,13 +136,29 @@ internal class AbilityManager : IAbilityManager
         }
     }
 
+    internal AbilitySystem System => _system;
+
     internal void Raise(AbilityUserEvent abilityEvent)
     {
         AbilityEvent?.Invoke(abilityEvent);
     }
 
+    internal void RefreshBlockers()
+    {
+        // Blocked handlers can cancel their executions, which raises events that subscribers can react to by refreshing
+        foreach (var handler in _handlers.Values.ToList())
+        {
+            handler.UpdateBlockers(raiseEvents: true);
+        }
+    }
+
     private AbilityHandler CreateHandler(AbilityDetails abilityDetails)
-        => new(this, abilityDetails, _probabilityRoller, _serviceProvider);
+    {
+        var handler = new AbilityHandler(this, abilityDetails, _probabilityRoller, _serviceProvider);
+        handler.UpdateBlockers(raiseEvents: false);
+
+        return handler;
+    }
 
     #endregion
 }

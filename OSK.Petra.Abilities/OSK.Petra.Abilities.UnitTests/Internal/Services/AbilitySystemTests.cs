@@ -126,6 +126,37 @@ public class AbilitySystemTests
 
     #endregion
 
+    #region AddTarget
+
+    [Fact]
+    public void AddTarget_NullParticipant_ThrowsArgumentNullException()
+    {
+        // Arrange
+
+        // Act
+        var act = () => _sut.AddTarget(null!);
+
+        // Assert
+        Assert.Throws<ArgumentNullException>(act);
+    }
+
+    [Fact]
+    public void AddTarget_ParticipantAlreadyAdded_ReturnsExistingManager()
+    {
+        // Arrange
+        var mockTarget = new Mock<IAbilityTarget>();
+        var existingManager = _sut.AddTarget(mockTarget.Object);
+
+        // Act
+        var manager = _sut.AddTarget(mockTarget.Object);
+
+        // Assert
+        Assert.Same(existingManager, manager);
+        Assert.Same(mockTarget.Object, manager.Participant);
+    }
+
+    #endregion
+
     #region RemoveParticipant
 
     [Fact]
@@ -152,6 +183,20 @@ public class AbilitySystemTests
         // Assert
         Assert.Empty(manager.Handlers);
         Assert.NotSame(manager, _sut.AddUser(_mockUser.Object));
+    }
+
+    [Fact]
+    public void RemoveParticipant_TargetWithEffectManager_DisposesEffectManager()
+    {
+        // Arrange
+        var mockTarget = new Mock<IAbilityTarget>();
+        var effectManager = _sut.AddTarget(mockTarget.Object);
+
+        // Act
+        _sut.RemoveParticipant(mockTarget.Object);
+
+        // Assert
+        Assert.NotSame(effectManager, _sut.AddTarget(mockTarget.Object));
     }
 
     [Fact]
@@ -196,6 +241,47 @@ public class AbilitySystemTests
 
         // Assert
         _mockUser.Verify(user => user.TryExpendProvisions(_mockAbility.Object, It.IsAny<IEnumerable<Provision>>(), true), Times.Once);
+    }
+
+    [Fact]
+    public void Update_TargetWithLastingEffect_AdvancesEffect()
+    {
+        // Arrange
+        var mockEffect = new Mock<IEffect>();
+        mockEffect.Setup(effect => effect.RequiresTarget).Returns(true);
+        var mockTarget = new Mock<IAbilityTarget>();
+        mockTarget.Setup(target => target.CanTarget).Returns(true);
+        var mockTargetProvider = new Mock<IAbilityTargetProvider>();
+        mockTargetProvider.Setup(provider => provider.IsReady).Returns(true);
+        mockTargetProvider.Setup(provider => provider.GetTargets()).Returns([mockTarget.Object]);
+        _abilities[0] = new AbilityDetails
+        {
+            Ability = _mockAbility.Object,
+            TargetProvider = mockTargetProvider.Object,
+            Effects = [new EffectDetails { Effect = mockEffect.Object, Lifetime = new Mock<IEffectLifetime>().Object }]
+        };
+        _sut.AddUser(_mockUser.Object).Handlers.Single().Execute();
+
+        // Act
+        _sut.Update(TimeSpan.FromSeconds(2));
+
+        // Assert
+        Assert.Equal(TimeSpan.FromSeconds(2), Assert.Single(_sut.AddTarget(mockTarget.Object).Effects).Runtime);
+    }
+
+    [Fact]
+    public void Update_EffectAppliedDuringUpdate_StartsCountingFromNextUpdate()
+    {
+        // Arrange
+        _mockAbility.Setup(ability => ability.AllowAutoApply).Returns(true);
+        _abilities[0].Effects = [new EffectDetails { Effect = new Mock<IEffect>().Object, Lifetime = new Mock<IEffectLifetime>().Object }];
+        _sut.AddUser(_mockUser.Object);
+
+        // Act
+        _sut.Update(TimeSpan.FromSeconds(2));
+
+        // Assert
+        Assert.Equal(TimeSpan.Zero, Assert.Single(_sut.AddTarget(_mockUser.Object).Effects).Runtime);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 ﻿using OSK.Petra.Provisions.Models;
 using System;
+using System.Collections.Generic;
 
 namespace OSK.Petra.Abilities.Models;
 
@@ -34,6 +35,17 @@ public interface IAbilityHandler
     TimeSpan RemainingCooldown { get; }
 
     /// <summary>
+    /// The active effects on the user that block the ability, or empty when it isn't blocked.
+    /// </summary>
+    /// <remarks>
+    /// 💡Notes:
+    /// <list type="bullet">
+    /// <item><see cref="Events.AbilityBlockedEvent"/> and <see cref="Events.AbilityUnblockedEvent"/> are raised when this goes from empty to not empty and back.</item>
+    /// </list>
+    /// </remarks>
+    IReadOnlyCollection<AbilityBlocker> Blockers { get; }
+
+    /// <summary>
     /// Checks whether the user can afford the ability, without spending anything.
     /// </summary>
     /// <remarks>
@@ -53,12 +65,14 @@ public interface IAbilityHandler
     /// <item>Targets are picked once, when the execution completes, by <see cref="AbilityExecutionOptions.TargetProvider"/> or else <see cref="AbilityDetails.TargetProvider"/>.</item>
     /// <item>If the provider isn't <see cref="IAbilityTargetProvider.IsReady"/> when the execution time has passed, the execution waits and raises <see cref="Events.AbilityAwaitingTargetsEvent"/>.</item>
     /// <item>If any effect requires a target and none are found, the execution fails with <see cref="AbilityExecutionStatusCode.InvalidTargetSelector"/> and keeps the spent provisions.</item>
-    /// <item>Checks that fail before the execution starts return a status and raise no events.</item>
+    /// <item>Checks that fail before the execution starts return a status and raise no events. A blocked ability returns <see cref="AbilityExecutionStatusCode.Blocked"/> with its <see cref="AbilityExecutionResult.BlockingEffects"/>.</item>
+    /// <item>With an <see cref="CooldownStartPhase.OnEffectEnd"/> cooldown, the ability returns <see cref="AbilityExecutionStatusCode.WaitingOnActiveEffects"/> until the effects from its last execution have ended.</item>
     /// <item>With an execution time or a provider that isn't ready, the result is <see cref="AbilityExecutionStatusCode.DelayedExecution"/> and the outcome is reported by events.</item>
     /// <item>Provisions are spent when the execution starts. A cancelled execution keeps the spend, and <see cref="Events.AbilityExecutionCancelledEvent.SpentProvisions"/> lists them in case the caller wants to refund.</item>
     /// <item>The cooldown starts at its <see cref="AbilityCooldown.CooldownStartPhase"/>, so a cancelled execution only keeps a cooldown that starts with the execution.</item>
     /// <item>A failed <see cref="AbilityDetails.Chance"/> roll keeps the spent provisions and applies no effects.</item>
     /// <item>Each effect then rolls its own <see cref="EffectDetails.Chance"/>, and a failed roll raises <see cref="Events.AbilityEffectFailedEvent"/> without failing the execution.</item>
+    /// <item>Effects that land are tracked on the target's effect manager, or on the user's for effects without a target. Instant effects aren't tracked.</item>
     /// </list>
     /// </remarks>
     AbilityExecutionResult Execute(AbilityExecutionOptions? options = null);

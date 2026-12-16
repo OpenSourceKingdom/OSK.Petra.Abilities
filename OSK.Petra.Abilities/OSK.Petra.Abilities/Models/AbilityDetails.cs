@@ -31,6 +31,18 @@ public class AbilityDetails
     public double? Chance { get; set; }
 
     /// <summary>
+    /// Whether an execution in progress is cancelled when an effect starts blocking the ability. Defaults to true.
+    /// </summary>
+    /// <remarks>
+    /// 💡Notes:
+    /// <list type="bullet">
+    /// <item>The cancellation raises <see cref="Events.AbilityExecutionCancelledEvent"/> with the spent provisions.</item>
+    /// <item>An uninterruptible execution still completes while blocked, but a new one can't start.</item>
+    /// </list>
+    /// </remarks>
+    public bool IsInterruptible { get; set; } = true;
+
+    /// <summary>
     /// The effects the ability applies, with their runtime values for this user.
     /// </summary>
     /// <remarks>
@@ -54,6 +66,7 @@ public class AbilityDetails
             TargetProvider = TargetProvider,
             RequiredProvisions = [.. RequiredProvisions],
             Chance = Chance,
+            IsInterruptible = IsInterruptible,
             Effects = Effects?.Select(effect => effect.Copy()).ToList() ?? []
         };
 }

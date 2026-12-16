@@ -1,5 +1,6 @@
 using Moq;
 using OSK.Petra.Abilities.Events;
+using OSK.Petra.Abilities.Internal.Models;
 using OSK.Petra.Abilities.Internal.Services;
 using OSK.Petra.Abilities.Models;
 using OSK.Petra.Probabilities.Ports;
@@ -212,6 +213,29 @@ public class AbilityManagerTests
         var refreshedEvent = Assert.IsType<AbilitiesRefreshedEvent>(_events.Last());
         Assert.Empty(refreshedEvent.AddedAbilities);
         Assert.Empty(refreshedEvent.RemovedAbilities);
+    }
+
+    #endregion
+
+    #region RefreshBlockers
+
+    [Fact]
+    public void RefreshBlockers_BlockingEffectOnUser_BlocksHandlersAndRaisesBlockedEvent()
+    {
+        // Arrange
+        var mockEffect = new Mock<IEffect>();
+        mockEffect.Setup(effect => effect.Apply(It.IsAny<IEffectContext>()))
+            .Callback<IEffectContext>(context => context.BlockAbilities(ability => true));
+        var effectDetails = new EffectDetails { Effect = mockEffect.Object, Lifetime = new Mock<IEffectLifetime>().Object };
+        _system.ApplyEffect(new EffectExecutionContext(_mockServiceProvider.Object, _mockUser.Object, _mockAbility.Object,
+            _mockUser.Object, null, effectDetails));
+
+        // Act
+        _sut.RefreshBlockers();
+
+        // Assert
+        Assert.Single(Assert.Single(_sut.Handlers).Blockers);
+        Assert.IsType<AbilityBlockedEvent>(_events.Last());
     }
 
     #endregion

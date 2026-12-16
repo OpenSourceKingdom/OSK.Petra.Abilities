@@ -14,8 +14,11 @@ internal class AbilityHandler(AbilityManager manager, AbilityDetails details, IP
 {
     #region Variables
 
+    private readonly HashSet<EffectHandler> _activeEffects = [];
     private PendingExecution? _pendingExecution;
     private TimeSpan _remainingCooldown = TimeSpan.Zero;
+    private AbilityCooldown? _effectEndCooldown;
+    private IReadOnlyCollection<AbilityBlocker> _blockers = [];
     private bool _removed;
 
     private IAbilityUser User => manager.User;
@@ -33,6 +36,8 @@ internal class AbilityHandler(AbilityManager manager, AbilityDetails details, IP
     public IAbilityExecution? CurrentExecution => _pendingExecution;
 
     public TimeSpan RemainingCooldown => _remainingCooldown;
+
+    public IReadOnlyCollection<AbilityBlocker> Blockers => _blockers;
 
     public ProvisionExpenditureSummary ValidateProvisions()
     {
@@ -87,9 +92,43 @@ internal class AbilityHandler(AbilityManager manager, AbilityDetails details, IP
         }
 
         // StartExecution rejects these too, but checking here avoids allocating a discarded result every update
-        if (Ability.AllowAutoApply && _pendingExecution is null && _remainingCooldown <= TimeSpan.Zero)
+        if (Ability.AllowAutoApply && _pendingExecution is null && _remainingCooldown <= TimeSpan.Zero
+            && _blockers.Count is 0 && _activeEffects.Count is 0)
         {
             StartExecution(null);
+        }
+    }
+
+    internal void UpdateBlockers(bool raiseEvents)
+    {
+        var wasBlocked = _blockers.Count > 0;
+        _blockers = manager.System.GetBlockers(User, Ability);
+
+        var isBlocked = _blockers.Count > 0;
+        if (!raiseEvents || wasBlocked == isBlocked)
+        {
+            return;
+        }
+
+        if (isBlocked)
+        {
+            manager.Raise(new AbilityBlockedEvent(User, Ability, _blockers));
+            if (_pendingExecution?.Details.IsInterruptible ?? false)
+            {
+                CancelExecution();
+            }
+        }
+        else
+        {
+            manager.Raise(new AbilityUnblockedEvent(User, Ability));
+        }
+    }
+
+    internal void OnEffectEnded(EffectHandler effectHandler)
+    {
+        if (_activeEffects.Remove(effectHandler) && _activeEffects.Count is 0 && _effectEndCooldown is not null && !_removed)
+        {
+            StartEffectEndCooldown();
         }
     }
 
@@ -118,6 +157,12 @@ internal class AbilityHandler(AbilityManager manager, AbilityDetails details, IP
         {
             return CreateResult(AbilityExecutionStatusCode.AbilityUnavailable);
         }
+        if (_blockers.Count > 0)
+        {
+            var result = CreateResult(AbilityExecutionStatusCode.Blocked);
+            result.BlockingEffects = _blockers;
+            return result;
+        }
         if (_pendingExecution is not null)
         {
             return CreateResult(AbilityExecutionStatusCode.AlreadyExecuting);
@@ -125,6 +170,10 @@ internal class AbilityHandler(AbilityManager manager, AbilityDetails details, IP
         if (_remainingCooldown > TimeSpan.Zero)
         {
             return CreateResult(AbilityExecutionStatusCode.CooldownPeriod);
+        }
+        if (_activeEffects.Count > 0)
+        {
+            return CreateResult(AbilityExecutionStatusCode.WaitingOnActiveEffects);
         }
 
         var executionDetails = CreateExecutionDetails(includeChanceModifiers: true);
@@ -180,16 +229,23 @@ internal class AbilityHandler(AbilityManager manager, AbilityDetails details, IP
             return FailExecution(AbilityExecutionStatusCode.InvalidTargetSelector, expenditure);
         }
 
-        // OnEffectEnd cooldowns aren't started, since effects aren't tracked over time yet
-        if (executionDetails.Cooldown?.CooldownStartPhase is CooldownStartPhase.OnExecutionComplete)
+        var cooldownPhase = executionDetails.Cooldown?.CooldownStartPhase;
+        if (cooldownPhase is CooldownStartPhase.OnExecutionComplete)
         {
             StartCooldown(executionDetails.Cooldown);
         }
 
         if (!RollChance(executionDetails.Chance))
         {
+            if (cooldownPhase is CooldownStartPhase.OnEffectEnd)
+            {
+                StartCooldown(executionDetails.Cooldown);
+            }
+
             return FailExecution(AbilityExecutionStatusCode.ChanceFailed, expenditure);
         }
+
+        var trackEffects = cooldownPhase is CooldownStartPhase.OnEffectEnd;
 
         // Per-execution chances are rolled once up front so every target gets the same outcome
         var effects = executionDetails.Effects;
@@ -206,34 +262,87 @@ internal class AbilityHandler(AbilityManager manager, AbilityDetails details, IP
             manager.Raise(new AbilityAppliedEvent(User, Ability, target));
             foreach (var effect in effects.Where(effect => effect.Effect.RequiresTarget))
             {
-                ExecuteEffect(effect, target, executionRollFailures);
+                ExecuteEffect(effect, target, executionRollFailures, trackEffects);
             }
         }
 
         foreach (var effect in effects.Where(effect => !effect.Effect.RequiresTarget))
         {
-            ExecuteEffect(effect, null, executionRollFailures);
+            ExecuteEffect(effect, null, executionRollFailures, trackEffects);
+        }
+
+        if (trackEffects)
+        {
+            // The cooldown waits for the effects still active, or starts now if they all ended on application
+            _effectEndCooldown = executionDetails.Cooldown;
+            if (_activeEffects.Count is 0)
+            {
+                StartEffectEndCooldown();
+            }
         }
 
         return CreateResult(AbilityExecutionStatusCode.Applied, expenditure);
     }
 
-    private void ExecuteEffect(EffectDetails effectDetails, IAbilityTarget? target, HashSet<EffectDetails> executionRollFailures)
+    private void ExecuteEffect(EffectDetails baseEffectDetails, IAbilityTarget? target, HashSet<EffectDetails> executionRollFailures,
+        bool trackEffect)
     {
-        var effect = effectDetails.Effect;
+        var effect = baseEffectDetails.Effect;
         manager.Raise(new AbilityEffectExecutionStartedEvent(User, Ability, effect, target));
 
-        var chanceSucceeded = effectDetails.ChanceScope is EffectChanceScope.PerExecution
-            ? !executionRollFailures.Contains(effectDetails)
-            : RollChance(effectDetails.Chance);
+        // Targetless effects live on the user, so their tracked lifetimes are held by the user's effect manager
+        IAbilityParticipant owner = target is null ? User : target;
+        var context = CreateEffectContext(baseEffectDetails, owner, target);
+
+        // Per-execution rolls happened before modifiers ran, so only per-target rolls see modified chances
+        var chanceSucceeded = baseEffectDetails.ChanceScope is EffectChanceScope.PerExecution
+            ? !executionRollFailures.Contains(baseEffectDetails)
+            : RollChance(context.EffectDetails.Chance);
         if (!chanceSucceeded)
         {
             manager.Raise(new AbilityEffectFailedEvent(User, Ability, effect, target, AbilityExecutionStatusCode.ChanceFailed));
             return;
         }
 
-        effect.Apply(new EffectContext(serviceProvider, User, effect, target));
+        var effectHandler = manager.System.ApplyEffect(context);
         manager.Raise(new AbilityEffectAppliedEvent(User, Ability, effect, target));
+
+        if (trackEffect && effectHandler is not null && _activeEffects.Add(effectHandler))
+        {
+            effectHandler.AddEndListener(this);
+        }
+    }
+
+    private EffectExecutionContext CreateEffectContext(EffectDetails baseEffectDetails, IAbilityParticipant owner, IAbilityTarget? target)
+    {
+        var context = new EffectExecutionContext(serviceProvider, User, Ability, owner, target, baseEffectDetails.Copy());
+        ApplyEffectModifiers(User.GetEffectModifiers(), context);
+        if (owner != User)
+        {
+            ApplyEffectModifiers(owner.GetEffectModifiers(), context);
+        }
+
+        return context;
+    }
+
+    private void ApplyEffectModifiers(IEnumerable<IEffectModifier>? modifiers, EffectExecutionContext context)
+    {
+        foreach (var modifier in modifiers ?? [])
+        {
+            if (modifier.Chance.HasValue && !RollChance(modifier.Chance))
+            {
+                continue;
+            }
+
+            modifier.Modify(context);
+        }
+    }
+
+    private void StartEffectEndCooldown()
+    {
+        var cooldown = _effectEndCooldown;
+        _effectEndCooldown = null;
+        StartCooldown(cooldown);
     }
 
     private void StartCooldown(AbilityCooldown? cooldown)

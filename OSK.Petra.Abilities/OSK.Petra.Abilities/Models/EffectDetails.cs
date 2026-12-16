@@ -4,6 +4,9 @@ public class EffectDetails
 {
     public IEffect Effect { get; init; }
 
+    /// <summary>
+    /// The most stacks the effect can have on one owner. Null, or anything below 1, means the effect doesn't stack.
+    /// </summary>
     public long? MaxStacks { get; set; }
 
     /// <summary>
@@ -21,7 +24,15 @@ public class EffectDetails
 
     public EffectChanceScope ChanceScope { get; set; }
 
+    /// <summary>
+    /// How long the effect lasts once applied. Null makes the effect instant, so it's applied and ends without being tracked.
+    /// </summary>
     public IEffectLifetime? Lifetime { get; set; }
+
+    /// <summary>
+    /// When the effect runs during its lifetime. Null runs it once, when it's applied.
+    /// </summary>
+    public IEffectScheduler? Scheduler { get; set; }
 
     internal EffectDetails Copy()
         => new()
@@ -30,6 +41,7 @@ public class EffectDetails
             MaxStacks = MaxStacks,
             Chance = Chance,
             ChanceScope = ChanceScope,
-            Lifetime = Lifetime
+            Lifetime = Lifetime,
+            Scheduler = Scheduler
         };
 }
