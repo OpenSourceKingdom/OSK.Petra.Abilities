@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="OSK.Petra.Abilities/OSK.Petra.Abilities.csproj" />
+  <Project Path="OSK.Petra.Abilities.UnitTests/OSK.Petra.Abilities.UnitTests.csproj" />
 </Solution>

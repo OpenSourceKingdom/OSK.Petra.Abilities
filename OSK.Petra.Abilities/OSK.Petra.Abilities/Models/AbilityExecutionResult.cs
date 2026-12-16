@@ -9,7 +9,7 @@ public class AbilityExecutionResult
 
     public AbilityExecutionStatusCode Status { get; set; }
 
-    public ProvisionExpenditureSummary ExpenditureResult { get; set; }
+    public ProvisionExpenditureSummary ExpenditureResult { get; set; } = ProvisionExpenditureSummary.Empty;
 
-    public IEnumerable<AbilityBlocker> BlockingEffects { get; set; }
+    public IEnumerable<AbilityBlocker> BlockingEffects { get; set; } = [];
 }

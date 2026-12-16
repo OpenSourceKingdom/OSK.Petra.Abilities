@@ -12,7 +12,7 @@ public interface IEffectContext
 
     IEffectLifetime Lifetime { get; }
 
-    IAbilityTarget Target { get; }
+    IAbilityTarget? Target { get; }
 
     ulong StackCount { get; }
 

@@ -1,6 +1,6 @@
 ﻿namespace OSK.Petra.Abilities.Models;
 
-public interface IAbilityTarget
+public interface IAbilityTarget : IAbilityParticipant
 {
     bool CanTarget { get; }
 }
