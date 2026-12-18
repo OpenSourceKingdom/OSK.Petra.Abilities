@@ -1,0 +1,34 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>netstandard2.1</TargetFramework>
+		<LangVersion>14</LangVersion>
+		<Nullable>enable</Nullable>
+		<RepositoryUrl>https://github.com/OpenSourceKingdom/OSK.Petra.Abilities</RepositoryUrl>
+		<RepositoryType>git</RepositoryType>
+		<PackageLicenseExpression>MIT</PackageLicenseExpression>
+		<GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<NoWarn>CS1591</NoWarn>
+		<Authors>BlankDev117</Authors>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
+		<Description>Provides an engine-agnostic system for executing abilities and tracking the effects they apply in a game or application - handling costs, cooldowns, cast times, target selection, chance rolls, effect lifetimes and ticks, stacking, ability blocking (stuns, silences), and modifiers, with events for every step.</Description>
+		<PackageTags>OpenSourceKingdom, OpenSource, Ability, Abilities, Skill, Spell, Effect, Buff, Debuff, Cooldown, Stun, Modifier, RPG, Combat</PackageTags>
+		<Title>OSK.Petra.Abilities</Title>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<None Include="..\..\README.md" Pack="true" PackagePath="\" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.1" />
+		<PackageReference Include="OSK.Hexagonal.MetaData" Version="1.0.0" />
+		<PackageReference Include="OSK.Petra.Probabilities" Version="0.4.0" />
+		<PackageReference Include="OSK.Petra.Provisions" Version="0.3.0" />
+		<PackageReference Include="PolySharp" Version="1.17.1">
+		  <PrivateAssets>all</PrivateAssets>
+		  <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+	</ItemGroup>
+
+</Project>
