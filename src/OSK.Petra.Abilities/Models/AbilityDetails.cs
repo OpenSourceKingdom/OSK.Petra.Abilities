@@ -20,7 +20,7 @@ public class AbilityDetails
     /// <summary>
     /// The ability these details are for. Required.
     /// </summary>
-    public IAbility Ability { get; init; }
+    public required IAbility Ability { get; init; }
 
     /// <summary>
     /// The ability's cooldown. Null means no cooldown.
