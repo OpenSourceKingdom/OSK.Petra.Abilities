@@ -14,7 +14,7 @@ public class EffectDetails
     /// <summary>
     /// The effect these details are for. Required.
     /// </summary>
-    public IEffect Effect { get; init; }
+    public required IEffect Effect { get; init; }
 
     /// <summary>
     /// The most stacks the effect can have on one owner. Null, or anything below 1, means the effect doesn't stack.
