@@ -38,7 +38,7 @@ public class AbilityDetails
     /// <remarks>
     /// 💡Notes:
     /// <list type="bullet">
-    /// <item>Required when any of the ability's effects has <see cref="IEffect.RequiresTarget"/> set. Adding or refreshing a user without one throws.</item>
+    /// <item>Required when the <see cref="IEffect.Targeting"/> of any of the ability's effects is <see cref="EffectTargeting.Required"/>. Adding or refreshing a user without one throws.</item>
     /// <item>The ability user should create a new provider for itself, since providers can hold state for the user's executions.</item>
     /// <item><see cref="AbilityExecutionOptions.TargetProvider"/> overrides this provider for a single execution.</item>
     /// </list>
@@ -85,7 +85,7 @@ public class AbilityDetails
     /// </remarks>
     public List<EffectDetails> Effects { get; set; } = [];
 
-    internal bool RequiresTarget => Effects?.Any(effect => effect.Effect.RequiresTarget) ?? false;
+    internal bool RequiresTarget => Effects?.Any(effect => effect.Effect.Targeting is EffectTargeting.Required) ?? false;
 
     // Modifiers change the details for a single execution, so each execution works on a copy to keep the user's base details intact
     internal AbilityDetails Copy()

@@ -29,7 +29,7 @@ public class EffectDetails
     /// <list type="bullet">
     /// <item>The effect is only rolled after the ability's own <see cref="AbilityDetails.Chance"/> succeeds.</item>
     /// <item>A failed roll skips the effect without failing the execution.</item>
-    /// <item><see cref="ChanceScope"/> sets whether it's rolled per target or once per execution. Effects that don't require a target are applied once, so they roll once either way.</item>
+    /// <item><see cref="ChanceScope"/> sets whether it's rolled per target or once per execution. Effects applied to the user or without a target are applied once, so they roll once either way.</item>
     /// </list>
     /// </remarks>
     public double? Chance { get; set; }

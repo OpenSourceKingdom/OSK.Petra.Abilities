@@ -1,6 +1,4 @@
-using Microsoft.Extensions.DependencyInjection;
 using OSK.Petra.Abilities.Models;
-using OSK.Petra.Abilities.Ports;
 using System;
 
 namespace OSK.Petra.Abilities.Lifetimes;
@@ -11,13 +9,13 @@ namespace OSK.Petra.Abilities.Lifetimes;
 /// <remarks>
 /// 💡Notes:
 /// <list type="bullet">
-/// <item>Distances come from the <see cref="IParticipantDistanceCalculator"/> registered in the service container. An <see cref="InvalidOperationException"/> is thrown on the first check if none is registered.</item>
+/// <item>Inherit from it and implement <see cref="GetDistance"/> to measure with your engine's own positions.</item>
 /// <item>A distance that isn't a number is treated as out of range, so the effect ends rather than lasting forever.</item>
-/// <item>When the user applied the effect to itself, such as a targetless effect, the distance is always 0 and the effect behaves like a permanent one.</item>
+/// <item>When the user applied the effect to itself, such as an effect without a target, the distance is always 0 and the effect behaves like a permanent one.</item>
 /// </list>
 /// </remarks>
 /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxDistance"/> is negative or not a number.</exception>
-public class ProximityLifetime(float maxDistance) : IEffectLifetime
+public abstract class ProximityLifetime(float maxDistance) : IEffectLifetime
 {
     #region Variables
 
@@ -31,7 +29,7 @@ public class ProximityLifetime(float maxDistance) : IEffectLifetime
 
     public bool IsComplete(IEffectContext context)
     {
-        var distance = GetDistance(context);
+        var distance = GetDistance(context.Initiator, context.Owner);
         return float.IsNaN(distance) || distance > MaxDistance;
     }
 
@@ -40,7 +38,7 @@ public class ProximityLifetime(float maxDistance) : IEffectLifetime
     /// </summary>
     public float GetCompletionProgress(IEffectContext context)
     {
-        var distance = GetDistance(context);
+        var distance = GetDistance(context.Initiator, context.Owner);
         if (float.IsNaN(distance) || distance >= MaxDistance)
         {
             return 1f;
@@ -53,8 +51,12 @@ public class ProximityLifetime(float maxDistance) : IEffectLifetime
 
     #region Helpers
 
-    private static float GetDistance(IEffectContext context)
-        => context.Services.GetRequiredService<IParticipantDistanceCalculator>().GetDistance(context.Initiator, context.Owner);
+    /// <summary>
+    /// Measures the distance between the user that applied the effect and the effect's owner, in the same units as <see cref="MaxDistance"/>.
+    /// </summary>
+    /// <param name="initiator">The user whose ability applied the effect.</param>
+    /// <param name="owner">The participant that has the effect: the target, or the initiator itself for effects without a target.</param>
+    protected abstract float GetDistance(IAbilityUser initiator, IAbilityParticipant owner);
 
     #endregion
 }

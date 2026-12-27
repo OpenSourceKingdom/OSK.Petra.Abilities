@@ -81,6 +81,37 @@ public class EffectHandlerTests
 
     #endregion
 
+    #region Timer
+
+    [Fact]
+    public void Timer_DurationLifetime_ReturnsRemainingTime()
+    {
+        // Arrange
+        _details.Lifetime = new DurationLifetime(TimeSpan.FromSeconds(5));
+        _sut.Update(TimeSpan.FromSeconds(2));
+
+        // Act
+        var timer = _sut.Timer;
+
+        // Assert
+        Assert.Equal(new TimerState(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(3)), timer);
+    }
+
+    [Fact]
+    public void Timer_PermanentLifetime_ReturnsNull()
+    {
+        // Arrange
+        _details.Lifetime = new PermanentLifetime();
+
+        // Act
+        var timer = _sut.Timer;
+
+        // Assert
+        Assert.Null(timer);
+    }
+
+    #endregion
+
     #region Terminate
 
     [Fact]
@@ -94,7 +125,7 @@ public class EffectHandlerTests
 
         // Assert
         Assert.True(_sut.HasEnded);
-        Assert.Empty(_effectManager.Effects);
+        Assert.Empty(_effectManager.Handlers);
         _mockEffect.Verify(effect => effect.Remove(_sut), Times.Once);
         Assert.IsType<AbilityEffectTerminatedEvent>(_events.Last());
     }
@@ -164,7 +195,7 @@ public class EffectHandlerTests
         // Assert
         Assert.True(otherHandler.HasEnded);
         Assert.False(_sut.HasEnded);
-        Assert.Same(_sut, Assert.Single(_effectManager.Effects));
+        Assert.Same(_sut, Assert.Single(_effectManager.Handlers));
     }
 
     #endregion
@@ -290,7 +321,7 @@ public class EffectHandlerTests
 
         // Assert
         Assert.True(_sut.HasEnded);
-        Assert.Empty(_effectManager.Effects);
+        Assert.Empty(_effectManager.Handlers);
         _mockEffect.Verify(effect => effect.Remove(_sut), Times.Once);
         Assert.IsType<AbilityEffectExpiredEvent>(_events.Last());
     }

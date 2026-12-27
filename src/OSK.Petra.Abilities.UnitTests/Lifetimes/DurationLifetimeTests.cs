@@ -107,4 +107,25 @@ public class DurationLifetimeTests
     }
 
     #endregion
+
+    #region GetTimer
+
+    [Theory]
+    [InlineData(0, 4)]
+    [InlineData(1, 3)]
+    [InlineData(4, 0)]
+    [InlineData(8, 0)]
+    public void GetTimer_Runtime_ReturnsDurationAndClampedRemainingTime(double runtimeSeconds, double expectedRemainingSeconds)
+    {
+        // Arrange
+        _mockContext.Setup(context => context.Runtime).Returns(TimeSpan.FromSeconds(runtimeSeconds));
+
+        // Act
+        var result = _sut.GetTimer(_mockContext.Object);
+
+        // Assert
+        Assert.Equal(new TimerState(TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(expectedRemainingSeconds)), result);
+    }
+
+    #endregion
 }

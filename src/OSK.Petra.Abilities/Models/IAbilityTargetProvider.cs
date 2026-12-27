@@ -28,7 +28,7 @@ public interface IAbilityTargetProvider
     bool IsReady { get; }
 
     /// <summary>
-    /// The targets for the completing execution. Effects that require a target are applied once to each.
+    /// The targets for the completing execution. Each effect is applied to the ones it accepts, unless it only applies to the user.
     /// </summary>
     IEnumerable<IAbilityTarget> GetTargets();
 }

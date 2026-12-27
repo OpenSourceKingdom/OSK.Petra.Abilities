@@ -15,7 +15,7 @@ public interface IAbilityExecution
     /// <summary>
     /// The execution time left, or <see cref="TimeSpan.Zero"/> once it has passed.
     /// </summary>
-    TimeSpan RemainingTime { get; }
+    TimeSpan TimeRemaining { get; }
 
     /// <summary>
     /// Whether the execution time has passed and the execution is waiting for its target provider to be ready.

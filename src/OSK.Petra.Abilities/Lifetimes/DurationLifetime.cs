@@ -34,5 +34,11 @@ public class DurationLifetime(TimeSpan duration) : IEffectLifetime
         return (float)Math.Min(1d, context.Runtime.Ticks / (double)Duration.Ticks);
     }
 
+    public TimerState? GetTimer(IEffectContext context)
+    {
+        var remaining = Duration - context.Runtime;
+        return new TimerState(Duration, remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
+    }
+
     #endregion
 }

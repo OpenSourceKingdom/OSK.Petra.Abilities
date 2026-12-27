@@ -17,7 +17,7 @@ internal class PendingExecution(AbilityDetails details, IAbilityTargetProvider? 
 
     public TimeSpan ExecutionTime { get; } = executionTime;
 
-    public TimeSpan RemainingTime { get; set; } = executionTime;
+    public TimeSpan TimeRemaining { get; set; } = executionTime;
 
     public bool IsAwaitingTargets { get; set; }
 

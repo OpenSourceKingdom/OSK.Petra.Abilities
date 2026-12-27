@@ -16,7 +16,7 @@ public abstract class AbilityEffectEvent(IAbilityUser abilityUser, IAbility abil
     public IEffect Effect { get; } = effect;
 
     /// <summary>
-    /// The target the effect applies to, or null for effects that don't require a target.
+    /// The target the effect applies to, or null when it applies without one.
     /// </summary>
     public IAbilityTarget? Target { get; } = target;
 }

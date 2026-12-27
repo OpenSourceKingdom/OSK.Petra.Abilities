@@ -26,11 +26,11 @@ public interface IEffectManager : IDisposable
     IAbilityParticipant Participant { get; }
 
     /// <summary>
-    /// The participant's active effects, one per effect id.
+    /// A handler for each of the participant's active effects, one per effect id.
     /// </summary>
-    IReadOnlyCollection<IEffectHandler> Effects { get; }
+    IReadOnlyCollection<IEffectHandler> Handlers { get; }
 
-    bool TryGetEffect(Guid effectId, [NotNullWhen(true)] out IEffectHandler? handler);
+    bool TryGetHandler(Guid effectId, [NotNullWhen(true)] out IEffectHandler? handler);
 
     /// <summary>
     /// Terminates the active effect with the id.

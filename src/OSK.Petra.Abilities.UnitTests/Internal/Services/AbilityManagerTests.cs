@@ -110,7 +110,7 @@ public class AbilityManagerTests
     {
         // Arrange
         var mockEffect = new Mock<IEffect>();
-        mockEffect.Setup(effect => effect.RequiresTarget).Returns(true);
+        mockEffect.Setup(effect => effect.Targeting).Returns(EffectTargeting.Required);
         _abilities.Add(new AbilityDetails
         {
             Ability = CreateAbility().Object,
@@ -209,7 +209,7 @@ public class AbilityManagerTests
         // Assert
         _sut.TryGetHandler(_mockAbility.Object.Id, out var refreshedHandler);
         Assert.Same(handler, refreshedHandler);
-        Assert.Equal(TimeSpan.FromSeconds(5), refreshedHandler!.RemainingCooldown);
+        Assert.Equal(TimeSpan.FromSeconds(5), refreshedHandler!.CooldownTimer?.TimeRemaining);
         var refreshedEvent = Assert.IsType<AbilitiesRefreshedEvent>(_events.Last());
         Assert.Empty(refreshedEvent.AddedAbilities);
         Assert.Empty(refreshedEvent.RemovedAbilities);

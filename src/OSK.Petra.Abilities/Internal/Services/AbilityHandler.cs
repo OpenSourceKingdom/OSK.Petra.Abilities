@@ -15,8 +15,11 @@ internal class AbilityHandler(AbilityManager manager, AbilityDetails details, IP
     #region Variables
 
     private readonly HashSet<EffectHandler> _activeEffects = [];
+    // The active effects that hold up the next execution, which only OnEffectEnd cooldowns do
+    private readonly HashSet<EffectHandler> _awaitedEffects = [];
     private PendingExecution? _pendingExecution;
     private TimeSpan _remainingCooldown = TimeSpan.Zero;
+    private TimeSpan _cooldownDuration = TimeSpan.Zero;
     private AbilityCooldown? _effectEndCooldown;
     private IReadOnlyCollection<AbilityBlocker> _blockers = [];
     private bool _removed;
@@ -31,11 +34,44 @@ internal class AbilityHandler(AbilityManager manager, AbilityDetails details, IP
 
     public bool IsDisabled => _removed || Ability.IsPassive;
 
+    public bool IsReady => !IsDisabled && !IsExecuting && !WaitingOnEffects && _remainingCooldown <= TimeSpan.Zero && _blockers.Count is 0;
+
     public bool IsExecuting => _pendingExecution is not null;
 
     public IAbilityExecution? CurrentExecution => _pendingExecution;
 
-    public TimeSpan RemainingCooldown => _remainingCooldown;
+    public IAbilityTargetProvider? TargetProvider => _pendingExecution is null ? details.TargetProvider : _pendingExecution.TargetProvider;
+
+    public TimerState? ExecutionTimer => _pendingExecution is null or { IsAwaitingTargets: true }
+        ? null
+        : new TimerState(_pendingExecution.ExecutionTime, _pendingExecution.TimeRemaining);
+
+    public TimerState? ActiveTimer
+    {
+        get
+        {
+            TimerState? longestTimer = null;
+            foreach (var effect in _awaitedEffects)
+            {
+                if (effect.Timer is not { } timer)
+                {
+                    return null;
+                }
+                if (longestTimer is null || timer.TimeRemaining > longestTimer.Value.TimeRemaining)
+                {
+                    longestTimer = timer;
+                }
+            }
+
+            return longestTimer;
+        }
+    }
+
+    public TimerState? CooldownTimer => _remainingCooldown > TimeSpan.Zero ? new TimerState(_cooldownDuration, _remainingCooldown) : null;
+
+    public IReadOnlyCollection<IEffectHandler> ActiveEffects => _activeEffects;
+
+    public bool WaitingOnEffects => _awaitedEffects.Count > 0;
 
     public IReadOnlyCollection<AbilityBlocker> Blockers => _blockers;
 
@@ -86,14 +122,14 @@ internal class AbilityHandler(AbilityManager manager, AbilityDetails details, IP
         if (_pendingExecution is not null)
         {
             // Clamped so the remaining time shown to callers never goes negative while waiting for targets
-            var remainingTime = _pendingExecution.RemainingTime - deltaTime;
-            _pendingExecution.RemainingTime = remainingTime > TimeSpan.Zero ? remainingTime : TimeSpan.Zero;
+            var remainingTime = _pendingExecution.TimeRemaining - deltaTime;
+            _pendingExecution.TimeRemaining = remainingTime > TimeSpan.Zero ? remainingTime : TimeSpan.Zero;
             AdvanceExecution(_pendingExecution);
         }
 
         // StartExecution rejects these too, but checking here avoids allocating a discarded result every update
         if (Ability.AllowAutoApply && _pendingExecution is null && _remainingCooldown <= TimeSpan.Zero
-            && _blockers.Count is 0 && _activeEffects.Count is 0)
+            && _blockers.Count is 0 && !WaitingOnEffects)
         {
             StartExecution(null);
         }
@@ -126,7 +162,8 @@ internal class AbilityHandler(AbilityManager manager, AbilityDetails details, IP
 
     internal void OnEffectEnded(EffectHandler effectHandler)
     {
-        if (_activeEffects.Remove(effectHandler) && _activeEffects.Count is 0 && _effectEndCooldown is not null && !_removed)
+        _activeEffects.Remove(effectHandler);
+        if (_awaitedEffects.Remove(effectHandler) && _awaitedEffects.Count is 0 && _effectEndCooldown is not null && !_removed)
         {
             StartEffectEndCooldown();
         }
@@ -171,7 +208,7 @@ internal class AbilityHandler(AbilityManager manager, AbilityDetails details, IP
         {
             return CreateResult(AbilityExecutionStatusCode.CooldownPeriod);
         }
-        if (_activeEffects.Count > 0)
+        if (WaitingOnEffects)
         {
             return CreateResult(AbilityExecutionStatusCode.WaitingOnActiveEffects);
         }
@@ -183,29 +220,32 @@ internal class AbilityHandler(AbilityManager manager, AbilityDetails details, IP
             return CreateResult(AbilityExecutionStatusCode.InsufficientProvisions, expenditure);
         }
 
+        // Set before any events are raised, so subscribers can read the execution's progress or cancel it
+        var execution = new PendingExecution(executionDetails, options?.TargetProvider ?? executionDetails.TargetProvider,
+            executionDetails.ExecutionTime ?? TimeSpan.Zero, expenditure);
+        _pendingExecution = execution;
+
         manager.Raise(new AbilityExecutionStartedEvent(User, Ability));
-        if (executionDetails.Cooldown?.CooldownStartPhase is CooldownStartPhase.OnExecutionStart)
+        if (!_removed && executionDetails.Cooldown?.CooldownStartPhase is CooldownStartPhase.OnExecutionStart)
         {
             StartCooldown(executionDetails.Cooldown);
         }
 
-        var execution = new PendingExecution(executionDetails, options?.TargetProvider ?? executionDetails.TargetProvider,
-            executionDetails.ExecutionTime ?? TimeSpan.Zero, expenditure);
-        return AdvanceExecution(execution);
+        return _pendingExecution == execution
+            ? AdvanceExecution(execution)
+            : CreateResult(AbilityExecutionStatusCode.Cancelled, expenditure);
     }
 
     // Moves an execution forward: it waits for its execution time, then for its target provider to be ready, then completes
     private AbilityExecutionResult AdvanceExecution(PendingExecution execution)
     {
         var expenditure = execution.Expenditure;
-        if (execution.RemainingTime > TimeSpan.Zero)
+        if (execution.TimeRemaining > TimeSpan.Zero)
         {
-            _pendingExecution = execution;
             return CreateResult(AbilityExecutionStatusCode.DelayedExecution, expenditure);
         }
         if (execution.TargetProvider is { IsReady: false } targetProvider)
         {
-            _pendingExecution = execution;
             if (!execution.IsAwaitingTargets)
             {
                 execution.IsAwaitingTargets = true;
@@ -224,7 +264,13 @@ internal class AbilityHandler(AbilityManager manager, AbilityDetails details, IP
         var executionDetails = execution.Details;
         var expenditure = execution.Expenditure;
         var targets = execution.TargetProvider?.GetTargets()?.Where(target => target is not null && target.CanTarget).ToList() ?? [];
-        if (executionDetails.RequiresTarget && targets.Count is 0)
+
+        // Who gets each effect is decided before any are applied, so an effect can't change the targets of the next one
+        var effectTargets = executionDetails.Effects
+            .Select(effect => (Details: effect, Targets: GetEffectTargets(effect.Effect, targets)))
+            .ToList();
+        if (effectTargets.Count > 0
+            && effectTargets.All(effect => effect.Details.Effect.Targeting is EffectTargeting.Required && effect.Targets.Count is 0))
         {
             return FailExecution(AbilityExecutionStatusCode.InvalidTargetSelector, expenditure);
         }
@@ -245,37 +291,48 @@ internal class AbilityHandler(AbilityManager manager, AbilityDetails details, IP
             return FailExecution(AbilityExecutionStatusCode.ChanceFailed, expenditure);
         }
 
-        var trackEffects = cooldownPhase is CooldownStartPhase.OnEffectEnd;
+        var awaitEffects = cooldownPhase is CooldownStartPhase.OnEffectEnd;
 
         // Per-execution chances are rolled once up front so every target gets the same outcome
         var effects = executionDetails.Effects;
         var executionRollFailures = effects
             .Where(effect => effect.ChanceScope is EffectChanceScope.PerExecution && !RollChance(effect.Chance))
             .ToHashSet();
-        if (targets.Count is 0)
+        var affectedTargets = effectTargets.Count is 0
+            ? targets
+            : targets.Where(target => effectTargets.Any(effect => effect.Targets.Contains(target))).ToList();
+        if (affectedTargets.Count is 0)
         {
             manager.Raise(new AbilityAppliedEvent(User, Ability, null));
         }
 
-        foreach (var target in targets)
+        foreach (var target in affectedTargets)
         {
             manager.Raise(new AbilityAppliedEvent(User, Ability, target));
-            foreach (var effect in effects.Where(effect => effect.Effect.RequiresTarget))
+            foreach (var (effect, _) in effectTargets.Where(effect => effect.Targets.Contains(target)))
             {
-                ExecuteEffect(effect, target, executionRollFailures, trackEffects);
+                ExecuteEffect(effect, target, executionRollFailures, awaitEffects);
             }
         }
 
-        foreach (var effect in effects.Where(effect => !effect.Effect.RequiresTarget))
+        foreach (var (effect, _) in effectTargets.Where(effect => effect.Targets.Count is 0))
         {
-            ExecuteEffect(effect, null, executionRollFailures, trackEffects);
+            switch (effect.Effect.Targeting)
+            {
+                case EffectTargeting.Optional:
+                    ExecuteEffect(effect, null, executionRollFailures, awaitEffects);
+                    break;
+                case EffectTargeting.User:
+                    ExecuteEffect(effect, User as IAbilityTarget, executionRollFailures, awaitEffects);
+                    break;
+            }
         }
 
-        if (trackEffects)
+        if (awaitEffects)
         {
             // The cooldown waits for the effects still active, or starts now if they all ended on application
             _effectEndCooldown = executionDetails.Cooldown;
-            if (_activeEffects.Count is 0)
+            if (_awaitedEffects.Count is 0)
             {
                 StartEffectEndCooldown();
             }
@@ -284,13 +341,16 @@ internal class AbilityHandler(AbilityManager manager, AbilityDetails details, IP
         return CreateResult(AbilityExecutionStatusCode.Applied, expenditure);
     }
 
+    private List<IAbilityTarget> GetEffectTargets(IEffect effect, List<IAbilityTarget> targets)
+        => effect.Targeting is EffectTargeting.User ? [] : targets.Where(target => effect.CanApplyTo(User, target)).ToList();
+
     private void ExecuteEffect(EffectDetails baseEffectDetails, IAbilityTarget? target, HashSet<EffectDetails> executionRollFailures,
-        bool trackEffect)
+        bool awaitEffect)
     {
         var effect = baseEffectDetails.Effect;
         manager.Raise(new AbilityEffectExecutionStartedEvent(User, Ability, effect, target));
 
-        // Targetless effects live on the user, so their tracked lifetimes are held by the user's effect manager
+        // Effects without a target live on the user, so their tracked lifetimes are held by the user's effect manager
         IAbilityParticipant owner = target is null ? User : target;
         var context = CreateEffectContext(baseEffectDetails, owner, target);
 
@@ -305,11 +365,24 @@ internal class AbilityHandler(AbilityManager manager, AbilityDetails details, IP
         }
 
         var effectHandler = manager.System.ApplyEffect(context);
-        manager.Raise(new AbilityEffectAppliedEvent(User, Ability, effect, target));
+        if (effectHandler is not null)
+        {
+            TrackEffect(effectHandler, awaitEffect);
+        }
 
-        if (trackEffect && effectHandler is not null && _activeEffects.Add(effectHandler))
+        // Raised after tracking, so an effect that a subscriber ends is untracked again
+        manager.Raise(new AbilityEffectAppliedEvent(User, Ability, effect, target));
+    }
+
+    private void TrackEffect(EffectHandler effectHandler, bool awaitEffect)
+    {
+        if (_activeEffects.Add(effectHandler))
         {
             effectHandler.AddEndListener(this);
+        }
+        if (awaitEffect)
+        {
+            _awaitedEffects.Add(effectHandler);
         }
     }
 
@@ -353,6 +426,7 @@ internal class AbilityHandler(AbilityManager manager, AbilityDetails details, IP
         }
 
         _remainingCooldown = cooldown.Duration;
+        _cooldownDuration = cooldown.Duration;
         manager.Raise(new AbilityCooldownStartedEvent(User, Ability, cooldown));
     }
 

@@ -36,7 +36,7 @@ public interface IEffectHandler
     IAbilityParticipant Owner { get; }
 
     /// <summary>
-    /// The target the effect was applied to, or null for effects that don't require a target.
+    /// The target the effect was applied to, or null when it was applied without one.
     /// </summary>
     IAbilityTarget? Target { get; }
 
@@ -51,6 +51,18 @@ public interface IEffectHandler
     /// How far through its lifetime the effect is, from 0 to 1. Effects without a lifetime report 1.
     /// </summary>
     float Progress { get; }
+
+    /// <summary>
+    /// The time left until the effect's lifetime completes, or null when it has no known end, such as a permanent or proximity effect.
+    /// </summary>
+    /// <remarks>
+    /// 💡Notes:
+    /// <list type="bullet">
+    /// <item>When stacks wear off one at a time, this is the time left on the current stack.</item>
+    /// <item>Without a timer, <see cref="Progress"/> can still be meaningful. For a proximity effect it's how close the effect is to breaking.</item>
+    /// </list>
+    /// </remarks>
+    TimerState? Timer { get; }
 
     /// <summary>
     /// Ends the effect early and raises <see cref="Events.AbilityEffectTerminatedEvent"/>. Does nothing if it has already ended.

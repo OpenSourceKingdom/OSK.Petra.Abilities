@@ -42,16 +42,16 @@ public class EffectManagerTests
 
     #endregion
 
-    #region TryGetEffect
+    #region TryGetHandler
 
     [Fact]
-    public void TryGetEffect_ActiveEffectId_ReturnsTrueAndHandler()
+    public void TryGetHandler_ActiveEffectId_ReturnsTrueAndHandler()
     {
         // Arrange
         var effectHandler = ApplyLastingEffect();
 
         // Act
-        var found = _sut.TryGetEffect(_mockEffect.Object.Id, out var handler);
+        var found = _sut.TryGetHandler(_mockEffect.Object.Id, out var handler);
 
         // Assert
         Assert.True(found);
@@ -59,12 +59,12 @@ public class EffectManagerTests
     }
 
     [Fact]
-    public void TryGetEffect_UnknownEffectId_ReturnsFalseAndNull()
+    public void TryGetHandler_UnknownEffectId_ReturnsFalseAndNull()
     {
         // Arrange
 
         // Act
-        var found = _sut.TryGetEffect(Guid.NewGuid(), out var handler);
+        var found = _sut.TryGetHandler(Guid.NewGuid(), out var handler);
 
         // Assert
         Assert.False(found);
@@ -86,7 +86,7 @@ public class EffectManagerTests
 
         // Assert
         Assert.True(terminated);
-        Assert.Empty(_sut.Effects);
+        Assert.Empty(_sut.Handlers);
         Assert.IsType<AbilityEffectTerminatedEvent>(_events.Last());
     }
 
@@ -101,7 +101,7 @@ public class EffectManagerTests
 
         // Assert
         Assert.False(terminated);
-        Assert.Single(_sut.Effects);
+        Assert.Single(_sut.Handlers);
     }
 
     #endregion
@@ -119,7 +119,7 @@ public class EffectManagerTests
         _sut.Dispose();
 
         // Assert
-        Assert.Empty(_sut.Effects);
+        Assert.Empty(_sut.Handlers);
         Assert.Empty(_events);
         _mockEffect.Verify(effect => effect.Remove(It.IsAny<IEffectContext>()), Times.Once);
     }

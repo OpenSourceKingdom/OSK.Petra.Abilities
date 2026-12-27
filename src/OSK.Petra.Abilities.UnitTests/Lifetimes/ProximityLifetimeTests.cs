@@ -1,7 +1,6 @@
 using Moq;
-using OSK.Petra.Abilities.Lifetimes;
 using OSK.Petra.Abilities.Models;
-using OSK.Petra.Abilities.Ports;
+using OSK.Petra.Abilities.UnitTests._Helpers;
 
 namespace OSK.Petra.Abilities.UnitTests.Lifetimes;
 
@@ -9,12 +8,11 @@ public class ProximityLifetimeTests
 {
     #region Variables
 
-    private readonly Mock<IServiceProvider> _mockServiceProvider;
-    private readonly Mock<IParticipantDistanceCalculator> _mockDistanceCalculator;
+    private readonly Mock<Func<IAbilityUser, IAbilityParticipant, float>> _mockGetDistance;
     private readonly Mock<IAbilityUser> _mockInitiator;
     private readonly Mock<IAbilityTarget> _mockOwner;
     private readonly Mock<IEffectContext> _mockContext;
-    private readonly ProximityLifetime _sut;
+    private readonly TestProximityLifetime _sut;
 
     #endregion
 
@@ -22,20 +20,16 @@ public class ProximityLifetimeTests
 
     public ProximityLifetimeTests()
     {
-        _mockDistanceCalculator = new Mock<IParticipantDistanceCalculator>();
-        _mockServiceProvider = new Mock<IServiceProvider>();
-        _mockServiceProvider.Setup(provider => provider.GetService(typeof(IParticipantDistanceCalculator)))
-            .Returns(_mockDistanceCalculator.Object);
+        _mockGetDistance = new Mock<Func<IAbilityUser, IAbilityParticipant, float>>();
 
         _mockInitiator = new Mock<IAbilityUser>();
         _mockOwner = new Mock<IAbilityTarget>();
 
         _mockContext = new Mock<IEffectContext>();
-        _mockContext.Setup(context => context.Services).Returns(_mockServiceProvider.Object);
         _mockContext.Setup(context => context.Initiator).Returns(_mockInitiator.Object);
         _mockContext.Setup(context => context.Owner).Returns(_mockOwner.Object);
 
-        _sut = new ProximityLifetime(10f);
+        _sut = new TestProximityLifetime(10f, _mockGetDistance.Object);
     }
 
     #endregion
@@ -50,7 +44,7 @@ public class ProximityLifetimeTests
         // Arrange
 
         // Act
-        var act = () => new ProximityLifetime(maxDistance);
+        var act = () => new TestProximityLifetime(maxDistance, _mockGetDistance.Object);
 
         // Assert
         Assert.Throws<ArgumentOutOfRangeException>(act);
@@ -75,20 +69,6 @@ public class ProximityLifetimeTests
 
         // Assert
         Assert.Equal(expected, result);
-    }
-
-    [Fact]
-    public void IsComplete_NoDistanceCalculatorRegistered_ThrowsInvalidOperationException()
-    {
-        // Arrange
-        _mockServiceProvider.Setup(provider => provider.GetService(typeof(IParticipantDistanceCalculator)))
-            .Returns(null!);
-
-        // Act
-        Action act = () => _sut.IsComplete(_mockContext.Object);
-
-        // Assert
-        Assert.Throws<InvalidOperationException>(act);
     }
 
     #endregion
@@ -118,7 +98,7 @@ public class ProximityLifetimeTests
     public void GetCompletionProgress_ZeroMaxDistanceAndZeroDistance_ReturnsOne()
     {
         // Arrange
-        var lifetime = new ProximityLifetime(0f);
+        var lifetime = new TestProximityLifetime(0f, _mockGetDistance.Object);
         SetDistance(0f);
 
         // Act
@@ -134,7 +114,7 @@ public class ProximityLifetimeTests
 
     private void SetDistance(float distance)
     {
-        _mockDistanceCalculator.Setup(calculator => calculator.GetDistance(_mockInitiator.Object, _mockOwner.Object))
+        _mockGetDistance.Setup(getDistance => getDistance(_mockInitiator.Object, _mockOwner.Object))
             .Returns(distance);
     }
 

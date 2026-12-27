@@ -39,6 +39,8 @@ internal class EffectHandler(AbilitySystem system, IServiceProvider serviceProvi
 
     public float Progress => details.Lifetime?.GetCompletionProgress(this) ?? 1f;
 
+    public TimerState? Timer => details.Lifetime?.GetTimer(this);
+
     public void Terminate()
     {
         End(expired: false, raiseEvents: true);

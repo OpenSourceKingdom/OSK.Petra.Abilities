@@ -22,9 +22,9 @@ internal class EffectManager(IAbilityParticipant participant, AbilitySystem syst
 
     public IAbilityParticipant Participant => participant;
 
-    public IReadOnlyCollection<IEffectHandler> Effects => _handlers.Values;
+    public IReadOnlyCollection<IEffectHandler> Handlers => _handlers.Values;
 
-    public bool TryGetEffect(Guid effectId, [NotNullWhen(true)] out IEffectHandler? handler)
+    public bool TryGetHandler(Guid effectId, [NotNullWhen(true)] out IEffectHandler? handler)
     {
         if (_handlers.TryGetValue(effectId, out var effectHandler))
         {
@@ -73,7 +73,7 @@ internal class EffectManager(IAbilityParticipant participant, AbilitySystem syst
 
     #region Helpers
 
-    internal bool TryGetHandler(Guid effectId, [NotNullWhen(true)] out EffectHandler? handler)
+    internal bool TryGetEffectHandler(Guid effectId, [NotNullWhen(true)] out EffectHandler? handler)
         => _handlers.TryGetValue(effectId, out handler);
 
     internal void Add(EffectHandler handler)

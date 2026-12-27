@@ -1,6 +1,7 @@
 ﻿using OSK.Hexagonal.MetaData;
 using OSK.Petra.Abilities.Models;
 using System;
+using System.Diagnostics.CodeAnalysis;
 
 namespace OSK.Petra.Abilities.Ports;
 
@@ -30,30 +31,57 @@ public interface IAbilitySystem
     void Update(TimeSpan deltaTime);
 
     /// <summary>
-    /// Gets the ability manager for a user, creating it and loading the user's abilities if needed.
+    /// Adds a user to the system, creating an ability manager loaded with the user's abilities.
     /// </summary>
     /// <remarks>
     /// 💡Notes:
     /// <list type="bullet">
     /// <item>Adding a user that's already added returns its existing manager.</item>
+    /// <item>To look up a manager without adding the user, use <see cref="TryGetAbilityManager"/>.</item>
+    /// <item>Call <see cref="RemoveParticipant"/> once the user is gone.</item>
     /// </list>
     /// </remarks>
+    /// <returns>The user's ability manager.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="user"/> is null.</exception>
     /// <exception cref="InvalidOperationException">The user's ability details are invalid. See <see cref="IAbilityManager.Refresh"/>.</exception>
     IAbilityManager AddUser(IAbilityUser user);
 
     /// <summary>
-    /// Gets the effect manager for a participant, creating it if needed.
+    /// Adds a participant to the system as a target for effects, creating an effect manager for it.
     /// </summary>
     /// <remarks>
     /// 💡Notes:
     /// <list type="bullet">
+    /// <item>Adding a participant that already has an effect manager returns the existing one.</item>
     /// <item>Effect managers are also created the first time a tracked effect lands on a participant, so calling this is only needed to subscribe to events early.</item>
+    /// <item>To look up a manager without adding the participant, use <see cref="TryGetEffectManager"/>.</item>
     /// <item>Call <see cref="RemoveParticipant"/> once the participant is gone.</item>
     /// </list>
     /// </remarks>
+    /// <returns>The participant's effect manager.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="participant"/> is null.</exception>
     IEffectManager AddTarget(IAbilityParticipant participant);
+
+    /// <summary>
+    /// Gets a user's ability manager if the user has been added, without creating one.
+    /// </summary>
+    /// <returns>Whether the user has an ability manager.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="user"/> is null.</exception>
+    bool TryGetAbilityManager(IAbilityUser user, [NotNullWhen(true)] out IAbilityManager? manager);
+
+    /// <summary>
+    /// Gets a participant's effect manager if it has one, without creating it.
+    /// </summary>
+    /// <remarks>
+    /// 💡Notes:
+    /// <list type="bullet">
+    /// <item>A participant has no effect manager until a tracked effect lands on it or <see cref="AddTarget"/> is called, so no manager means no active effects.</item>
+    /// <item>To subscribe to events before the first effect lands, use <see cref="AddTarget"/> instead.</item>
+    /// </list>
+    /// </remarks>
+    /// <returns>Whether the participant has an effect manager.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="participant"/> is null.</exception>
+    bool TryGetEffectManager(IAbilityParticipant participant, [NotNullWhen(true)] out IEffectManager? manager);
 
     /// <summary>
     /// Removes every manager the system holds for a participant, for when the entity is gone.

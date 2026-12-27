@@ -4,6 +4,7 @@ using OSK.Petra.Abilities.Ports;
 using OSK.Petra.Probabilities.Ports;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 
 namespace OSK.Petra.Abilities.Internal.Services;
@@ -44,6 +45,28 @@ internal class AbilitySystem(IProbabilityRoller probabilityRoller, IServiceProvi
         }
 
         return GetOrCreateEffectManager(participant);
+    }
+
+    public bool TryGetAbilityManager(IAbilityUser user, [NotNullWhen(true)] out IAbilityManager? manager)
+    {
+        if (user is null)
+        {
+            throw new ArgumentNullException(nameof(user));
+        }
+
+        manager = _managers.GetValueOrDefault(user);
+        return manager is not null;
+    }
+
+    public bool TryGetEffectManager(IAbilityParticipant participant, [NotNullWhen(true)] out IEffectManager? manager)
+    {
+        if (participant is null)
+        {
+            throw new ArgumentNullException(nameof(participant));
+        }
+
+        manager = _effectManagers.GetValueOrDefault(participant);
+        return manager is not null;
     }
 
     public void RemoveParticipant(IAbilityParticipant participant)
@@ -102,7 +125,7 @@ internal class AbilitySystem(IProbabilityRoller probabilityRoller, IServiceProvi
     internal EffectHandler? ApplyEffect(EffectExecutionContext context)
     {
         var effectId = context.EffectDetails.Effect.Id;
-        if (_effectManagers.TryGetValue(context.Owner, out var effectManager) && effectManager.TryGetHandler(effectId, out var existingHandler))
+        if (_effectManagers.TryGetValue(context.Owner, out var effectManager) && effectManager.TryGetEffectHandler(effectId, out var existingHandler))
         {
             context.ApplyTo(existingHandler);
             existingHandler.AddStack();
@@ -118,8 +141,9 @@ internal class AbilitySystem(IProbabilityRoller probabilityRoller, IServiceProvi
             return null;
         }
 
+        // Adding raises an event, and a subscriber can end the effect while handling it
         GetOrCreateEffectManager(context.Owner).Add(handler);
-        return handler;
+        return handler.HasEnded ? null : handler;
     }
 
     internal void TerminateEffects(IAbilityParticipant owner, Func<IEffectHandler, bool> predicate, EffectHandler? excluded)

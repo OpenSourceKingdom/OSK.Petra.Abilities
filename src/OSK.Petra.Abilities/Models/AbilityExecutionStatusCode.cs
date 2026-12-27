@@ -11,7 +11,7 @@ public enum AbilityExecutionStatusCode
     None,
 
     /// <summary>
-    /// An effect requires a target, but the target provider returned none that could be targeted. The spent provisions are kept.
+    /// All of the effects require a target, but the target provider returned none that could be targeted and that an effect accepts. The spent provisions are kept.
     /// </summary>
     InvalidTargetSelector,
 
@@ -51,7 +51,8 @@ public enum AbilityExecutionStatusCode
     ChanceFailed,
 
     /// <summary>
-    /// Not currently returned. Cancellations are reported by <see cref="Events.AbilityExecutionCancelledEvent"/>.
+    /// The execution was cancelled while it was starting, by a subscriber to one of its events. The spent provisions are kept.
+    /// Later cancellations are only reported by <see cref="Events.AbilityExecutionCancelledEvent"/>.
     /// </summary>
     Cancelled,
 

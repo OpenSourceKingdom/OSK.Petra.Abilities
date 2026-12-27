@@ -22,4 +22,15 @@ public interface IEffectLifetime
     /// How far through its lifetime the effect is, from 0 to 1.
     /// </summary>
     float GetCompletionProgress(IEffectContext context);
+
+    /// <summary>
+    /// The time left until the lifetime completes, or null when that isn't known.
+    /// </summary>
+    /// <remarks>
+    /// 💡Notes:
+    /// <list type="bullet">
+    /// <item>Returns null unless it's implemented, so only lifetimes that end at a set time need to.</item>
+    /// </list>
+    /// </remarks>
+    TimerState? GetTimer(IEffectContext context) => null;
 }

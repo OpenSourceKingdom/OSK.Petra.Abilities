@@ -3,7 +3,7 @@
 namespace OSK.Petra.Abilities.Events;
 
 /// <summary>
-/// Raised on the ability manager when a completed execution passes its chance roll, once per target or once with no target.
+/// Raised on the ability manager when a completed execution passes its chance roll, once per target that any of its effects apply to, or once with no target.
 /// </summary>
 /// <remarks>
 /// 💡Notes:
@@ -14,7 +14,7 @@ namespace OSK.Petra.Abilities.Events;
 public class AbilityAppliedEvent(IAbilityUser abilityUser, IAbility ability, IAbilityTarget? target) : AbilityEvent(abilityUser, ability)
 {
     /// <summary>
-    /// The target the ability applied to, or null when the execution had no targets.
+    /// The target the ability applied to, or null when none of its effects apply to the picked targets.
     /// </summary>
     public IAbilityTarget? Target { get; } = target;
 }

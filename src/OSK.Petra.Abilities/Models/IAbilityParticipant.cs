@@ -15,6 +15,28 @@ namespace OSK.Petra.Abilities.Models;
 public interface IAbilityParticipant
 {
     /// <summary>
+    /// The owner of the participant, such as a player.
+    /// </summary>
+    /// <remarks>
+    /// 💡Notes:
+    /// <list type="bullet">
+    /// <item>The ability system doesn't use it or <see cref="TeamId"/> itself. They're for target providers and effects that treat allies and enemies differently.</item>
+    /// </list>
+    /// </remarks>
+    int OwnerId { get; }
+
+    /// <summary>
+    /// The team of the participant.
+    /// </summary>
+    /// <remarks>
+    /// 💡Notes:
+    /// <list type="bullet">
+    /// <item>For a participant without a team, use a value that only its owner has, such as the <see cref="OwnerId"/>. It must not match another team's id.</item>
+    /// </list>
+    /// </remarks>
+    int TeamId { get; }
+
+    /// <summary>
     /// The modifiers this participant applies to effects.
     /// </summary>
     /// <remarks>

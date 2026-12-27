@@ -53,20 +53,41 @@ public interface IEffect
     EffectStackReductionBehavior StackReductionBehavior { get; }
 
     /// <summary>
-    /// Whether the effect must be applied to a target.
+    /// Who the effect is applied to: the ability's targets or its user.
     /// </summary>
     /// <remarks>
     /// 💡Notes:
     /// <list type="bullet">
-    /// <item>An ability with any effect that requires a target needs a <see cref="AbilityDetails.TargetProvider"/>, and fails if no targets are found when it executes.</item>
-    /// <item>Effects that require a target are applied once per target. The others are applied once per execution, without a target.</item>
+    /// <item>An ability with any <see cref="EffectTargeting.Required"/> effect needs a <see cref="AbilityDetails.TargetProvider"/>.</item>
+    /// <item>The ability fails if all of its effects are <see cref="EffectTargeting.Required"/> and none of them accepts any of the targets.</item>
     /// </list>
     /// </remarks>
-    bool RequiresTarget { get; }
+    EffectTargeting Targeting { get; }
+
+    /// <summary>
+    /// Whether the effect accepts one of the ability's targets, so effects of the same ability can apply to different targets, such as damaging enemies and healing allies.
+    /// </summary>
+    /// <remarks>
+    /// 💡Notes:
+    /// <list type="bullet">
+    /// <item>Accepts every target by default.</item>
+    /// <item>Checked for all effects before any of them is applied. Not used for <see cref="EffectTargeting.User"/> effects.</item>
+    /// </list>
+    /// </remarks>
+    /// <param name="user">The user executing the ability.</param>
+    /// <param name="target">One of the targets picked for the execution, which can be the user itself.</param>
+    bool CanApplyTo(IAbilityUser user, IAbilityTarget target) => true;
 
     /// <summary>
     /// Runs the effect, each time its <see cref="EffectDetails.Scheduler"/> says it should execute.
     /// </summary>
+    /// <remarks>
+    /// 💡Notes:
+    /// <list type="bullet">
+    /// <item>Can run more than once before <see cref="Remove"/>, even without a scheduler, since it runs again whenever the lifetime restarts. A stat buff should set its bonus from <see cref="IEffectContext.StackCount"/> rather than add to it each time.</item>
+    /// <item>A new stack doesn't run it by itself. Without a scheduler, use <see cref="EffectStackIncrementBehavior.AddWithLifetimeRefresh"/> for effects that need to react to new stacks.</item>
+    /// </list>
+    /// </remarks>
     void Apply(IEffectContext context);
 
     /// <summary>

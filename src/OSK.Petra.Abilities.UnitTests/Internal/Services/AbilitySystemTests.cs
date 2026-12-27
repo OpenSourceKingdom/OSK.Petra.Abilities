@@ -73,7 +73,7 @@ public class AbilitySystemTests
     {
         // Arrange
         var mockEffect = new Mock<IEffect>();
-        mockEffect.Setup(effect => effect.RequiresTarget).Returns(true);
+        mockEffect.Setup(effect => effect.Targeting).Returns(EffectTargeting.Required);
         _abilities[0].Effects = [new EffectDetails { Effect = mockEffect.Object }];
 
         // Act
@@ -153,6 +153,94 @@ public class AbilitySystemTests
         // Assert
         Assert.Same(existingManager, manager);
         Assert.Same(mockTarget.Object, manager.Participant);
+    }
+
+    #endregion
+
+    #region TryGetAbilityManager
+
+    [Fact]
+    public void TryGetAbilityManager_NullUser_ThrowsArgumentNullException()
+    {
+        // Arrange
+
+        // Act
+        var act = () => _sut.TryGetAbilityManager(null!, out _);
+
+        // Assert
+        Assert.Throws<ArgumentNullException>(() => act());
+    }
+
+    [Fact]
+    public void TryGetAbilityManager_UserNotAdded_ReturnsFalse()
+    {
+        // Arrange
+
+        // Act
+        var found = _sut.TryGetAbilityManager(_mockUser.Object, out var manager);
+
+        // Assert
+        Assert.False(found);
+        Assert.Null(manager);
+    }
+
+    [Fact]
+    public void TryGetAbilityManager_UserAdded_ReturnsTrueWithExistingManager()
+    {
+        // Arrange
+        var existingManager = _sut.AddUser(_mockUser.Object);
+
+        // Act
+        var found = _sut.TryGetAbilityManager(_mockUser.Object, out var manager);
+
+        // Assert
+        Assert.True(found);
+        Assert.Same(existingManager, manager);
+    }
+
+    #endregion
+
+    #region TryGetEffectManager
+
+    [Fact]
+    public void TryGetEffectManager_NullParticipant_ThrowsArgumentNullException()
+    {
+        // Arrange
+
+        // Act
+        var act = () => _sut.TryGetEffectManager(null!, out _);
+
+        // Assert
+        Assert.Throws<ArgumentNullException>(() => act());
+    }
+
+    [Fact]
+    public void TryGetEffectManager_ParticipantWithoutManager_ReturnsFalse()
+    {
+        // Arrange
+        var mockTarget = new Mock<IAbilityTarget>();
+
+        // Act
+        var found = _sut.TryGetEffectManager(mockTarget.Object, out var manager);
+
+        // Assert
+        Assert.False(found);
+        Assert.Null(manager);
+    }
+
+    [Fact]
+    public void TryGetEffectManager_ParticipantAdded_ReturnsTrueWithExistingManager()
+    {
+        // Arrange
+        var mockTarget = new Mock<IAbilityTarget>();
+        var existingManager = _sut.AddTarget(mockTarget.Object);
+
+        // Act
+        var found = _sut.TryGetEffectManager(mockTarget.Object, out var manager);
+
+        // Assert
+        Assert.True(found);
+        Assert.Same(existingManager, manager);
     }
 
     #endregion
@@ -248,7 +336,8 @@ public class AbilitySystemTests
     {
         // Arrange
         var mockEffect = new Mock<IEffect>();
-        mockEffect.Setup(effect => effect.RequiresTarget).Returns(true);
+        mockEffect.Setup(effect => effect.Targeting).Returns(EffectTargeting.Required);
+        mockEffect.Setup(effect => effect.CanApplyTo(It.IsAny<IAbilityUser>(), It.IsAny<IAbilityTarget>())).Returns(true);
         var mockTarget = new Mock<IAbilityTarget>();
         mockTarget.Setup(target => target.CanTarget).Returns(true);
         var mockTargetProvider = new Mock<IAbilityTargetProvider>();
@@ -266,7 +355,7 @@ public class AbilitySystemTests
         _sut.Update(TimeSpan.FromSeconds(2));
 
         // Assert
-        Assert.Equal(TimeSpan.FromSeconds(2), Assert.Single(_sut.AddTarget(mockTarget.Object).Effects).Runtime);
+        Assert.Equal(TimeSpan.FromSeconds(2), Assert.Single(_sut.AddTarget(mockTarget.Object).Handlers).Runtime);
     }
 
     [Fact]
@@ -274,14 +363,16 @@ public class AbilitySystemTests
     {
         // Arrange
         _mockAbility.Setup(ability => ability.AllowAutoApply).Returns(true);
-        _abilities[0].Effects = [new EffectDetails { Effect = new Mock<IEffect>().Object, Lifetime = new Mock<IEffectLifetime>().Object }];
+        var mockEffect = new Mock<IEffect>();
+        mockEffect.Setup(effect => effect.Targeting).Returns(EffectTargeting.User);
+        _abilities[0].Effects = [new EffectDetails { Effect = mockEffect.Object, Lifetime = new Mock<IEffectLifetime>().Object }];
         _sut.AddUser(_mockUser.Object);
 
         // Act
         _sut.Update(TimeSpan.FromSeconds(2));
 
         // Assert
-        Assert.Equal(TimeSpan.Zero, Assert.Single(_sut.AddTarget(_mockUser.Object).Effects).Runtime);
+        Assert.Equal(TimeSpan.Zero, Assert.Single(_sut.AddTarget(_mockUser.Object).Handlers).Runtime);
     }
 
     [Fact]

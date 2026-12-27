@@ -35,7 +35,7 @@ public interface IEffectContext
     IAbilityParticipant Owner { get; }
 
     /// <summary>
-    /// The target the effect was applied to, or null for effects that don't require a target.
+    /// The target the effect was applied to, or null when it was applied without one.
     /// </summary>
     IAbilityTarget? Target { get; }
 
