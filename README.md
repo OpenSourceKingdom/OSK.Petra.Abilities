@@ -4,6 +4,13 @@ Provides an engine-agnostic system for executing abilities and tracking the effe
 rebuild for every project: costs, cooldowns, cast times, target selection, chance rolls, effects that last and tick over time,
 stacking, and effects that block abilities (stuns, silences) or remove other effects (cleanses).
 
+## Packages
+
+| Package | What it contains |
+|---|---|
+| `OSK.Petra.Abilities` | The engine-agnostic ability system |
+| `OSK.Petra.Godot.Abilities` | Resources to configure abilities and effects in Godot |
+
 The library decides *when* things happen and reports them through events. Your game decides *what* happens: an effect's `Apply`
 method is where damage is dealt or a stat is changed.
 
@@ -224,3 +231,30 @@ turned off.
 - Call `IAbilityManager.Refresh` when a user gains or loses abilities or their details change, for example after equipping a
   wand that grants a spell. Running cooldowns and casts are kept.
 - Each user should create its own target provider, since providers can hold state for an execution.
+
+## Godot
+
+The Godot package provides resources to configure abilities and effects, from within the Godot editor or via code directly.
+
+The following can be configured using this package:
+- `AbilityResource`: an ability's definition (id, name, tags, passive/auto apply) and its base stats: cooldown, execution time, cost, chance and the effects it applies
+- `EffectResource`: a base resource for effects with their base stats: stacks, chance, lifetime and schedule. Its targeting and `Validators` decide which of the ability's targets get it, or whether it goes to the user. Inherit from it to define what an effect does when applied and removed
+- `AbilityCooldownResource`: a cooldown duration and when it starts
+- Lifetimes: `DurationLifetimeResource`, `PermanentLifetimeResource` and `ProximityLifetimeResource`
+- Schedulers: `IntervalSchedulerResource`
+- Targeting, in 2D and 3D: `Shape2DTargetingResource`/`Shape3DTargetingResource` (every target inside any Godot shape, such as a circle or sphere), `Ray2DTargetingResource`/`Ray3DTargetingResource` (targets along a line, optionally piercing), `DesignatedTargetingResource` (waits for one or more targets to be designated, such as by the player, an AI or a lock-on) and `SelfTargetingResource` (the ability user itself)
+- `TargetValidatorResource`: a base resource for a condition that targets must meet, added to the `Validators` of an effect to choose who gets it, or of a targeting resource to limit who the ability can pick. `RelationshipTargetValidatorResource` allows targets by their owner and team; inherit from the base for other conditions
+
+Targeting resources only hold settings and are shared by every user of an ability. Each user gets its own target provider from `TargetingResource.CreateProvider(user)`. 2D and 3D targeting needs the `IAbilityUser` to be a `Node2D` or `Node3D`, which the query is placed around.
+A collider counts as a target when it, or its nearest parent node, implements `IAbilityTarget`; override `TargetingResource.ResolveTarget` to change that.
+
+An ability user builds its ability details from these resources with `AbilityResource.ToAbilityDetails(user, targetProvider)`, which also asks each effect for its details with `EffectResource.ToEffectDetails(user)`.
+Both return the base stats by default; override them to scale the stats by the user's level or state.
+
+Register the ability system with `services.AddGodotAbilitySystem()`, which uses the `IProbabilityRoller` from the container, or pass a roller with `services.AddGodotAbilitySystem(probabilityRoller)`.
+
+# Documentation
+A [Docs Page](https://opensourcekingdom.github.io/OSK.Petra.Abilities/index.html) is available to help with code search
+
+# Contributions and Issues
+Any and all contributions are appreciated! Please be sure to follow the branch naming convention OSK-{issue number}-{deliminated}-{branch}-{name} as current workflows rely on it for automatic issue closure. Please submit issues for discussion and tracking using the github issue tracker.

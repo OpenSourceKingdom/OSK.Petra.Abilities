@@ -1,4 +1,5 @@
 <Solution>
   <Project Path="OSK.Petra.Abilities/OSK.Petra.Abilities.csproj" />
   <Project Path="OSK.Petra.Abilities.UnitTests/OSK.Petra.Abilities.UnitTests.csproj" />
+  <Project Path="OSK.Petra.Godot.Abilities/OSK.Petra.Godot.Abilities.csproj" />
 </Solution>
